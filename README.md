@@ -148,7 +148,8 @@ The worker (`src/worker.ts`) only reads files on this machine and sends nothing 
 
 It keeps a cache in `~/.orca/state/bot-metrics/cache.json` so a refresh re-reads only changed files.
 After each scan it also writes `~/.orca/state/bot-metrics/summary.json`, the totals and the Optimize ideas of the
-last 7 days as data for scripts ([spec/bot-metrics-summary](spec/bot-metrics-summary/README.md)).
+last 7 days as data for scripts ([spec/bot-metrics-summary](spec/bot-metrics-summary/README.md)). `node summary.mjs`
+scans and writes it without the panel.
 The cache and the panel hold numbers and short keys only (a category, a tool name, a command word,
 a file's base name), never prompt or reply text.
 
@@ -161,6 +162,7 @@ a file's base name), never prompt or reply text.
 - `src/canvas.ts` builds the canvas: stages, tasks, moves and each bot's runs
 - `src/board.ts` builds the Milestones view from `board.json` and the runs' token totals
 - `src/artifacts.ts` reads the artifact store, makes thumbnails and previews, and deletes to the Trash
+- `src/summaryfile.ts` writes `summary.json`; `summary.mjs` scans and writes it from a terminal
 - `src/worker.ts` answers the panel (`metrics.get`, `canvas.get`, `board.get`, `artifacts.*`, `session.get`, `markers.*`); `src/protocol.ts` types them
 - `spec/bot-run-log/` is the run log standard: the spec, the JSON Schema, examples and a checker
 - `spec/bot-board/` describes `board.json`, the milestones and tasks file

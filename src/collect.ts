@@ -402,9 +402,14 @@ function loadCache(): Cache {
 /** Writes a file in the state folder through a temporary file, so a reader never sees half of it. */
 export function writeState(file: string, text: string): void {
   fs.mkdirSync(STATE_DIR, { recursive: true })
-  const tmp = file + '.tmp'
-  fs.writeFileSync(tmp, text)
-  fs.renameSync(tmp, file)
+  const tmp = `${file}.${process.pid}.tmp` // the worker and summary.mjs may write at the same time
+  try {
+    fs.writeFileSync(tmp, text)
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    fs.rmSync(tmp, { force: true })
+    throw e
+  }
 }
 function saveCache(c: Cache): void {
   writeState(CACHE_FILE, JSON.stringify(c))

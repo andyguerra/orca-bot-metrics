@@ -1,6 +1,8 @@
-// summary.json, written by the worker after each scan, read back from a made-up home folder.
+// summary.json, written by the worker after each scan and by summary.mjs, read back from a made-up home folder.
+import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { makeHome } from './fixture'
 
@@ -66,4 +68,23 @@ test('a summary.json that cannot be written does not fail the scan or the panel'
   assert.ok(!fs.readdirSync(state).some((n) => n.endsWith('.tmp')))
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
+})
+
+// summary.mjs needs a Node that reads TypeScript by itself.
+test('summary.mjs scans and writes the same file without the worker, and fails when it cannot', { skip: !(process.features as any).typescript }, () => {
+  const script = fileURLToPath(new URL('../summary.mjs', import.meta.url))
+  const run = () => spawnSync(process.execPath, [script], { env: { ...process.env, BOT_METRICS_HOME: home }, encoding: 'utf8' })
+  fs.rmSync(summaryPath, { force: true, recursive: true })
+  const before = Date.now()
+  const ok = run()
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.equal(ok.stdout.trim(), summaryPath)
+  const f = readSummary()
+  assert.ok(f.generatedAt >= before)
+  assert.equal(f.totals.tokens, 18970)
+  assert.deepEqual(f.optimize.find((i: any) => i.id === 'noreply').stations, [['QA', 6570]])
+  fs.rmSync(summaryPath)
+  fs.mkdirSync(path.join(summaryPath, 'blocker'), { recursive: true })
+  assert.equal(run().status, 1)
+  assert.ok(!fs.readdirSync(state).some((n) => n.endsWith('.tmp')))
 })

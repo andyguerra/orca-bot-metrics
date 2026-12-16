@@ -8,27 +8,18 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { buildArtifacts, deleteArtifacts, fileOf, openable, previewOf, readArtifacts, storeDir, thumbOf } from './artifacts'
 import { buildBoard, readBoard } from './board'
 import { buildCanvas } from './canvas'
-import { dayOf, readRuns, scan, STATE_DIR, writeState, type Run, type Session } from './collect'
-import { build, sessionDetail, summaryFile, type Filter, type Marker, type Summary } from './summary'
+import { dayOf, scan, STATE_DIR, type Session } from './collect'
+import { build, sessionDetail, type Filter, type Marker, type Summary } from './summary'
+import { runLogs, writeSummary } from './summaryfile'
 
 const MARKERS = 'markers'
 const SCAN_DAYS = 30 // enough for a 14-day view plus the 14 days before it
 const FRESH_MS = 60_000
-const SUMMARY_FILE = path.join(STATE_DIR, 'summary.json')
 
 let sessions: Session[] = []
 let lastScan = 0
 let lastStats: Summary['scan'] = null
 let running: Promise<void> | null = null
-
-/** summary.json for scripts: always the 7-day view without a filter, whatever the panel shows. */
-function writeSummary(): void {
-  try {
-    writeState(SUMMARY_FILE, JSON.stringify(summaryFile(build({ sessions, runs: runLogs(), days: 7, now: Date.now(), markers: [], scan: lastStats, scanning: false }))))
-  } catch {
-    /* keep the last file: on Windows a reader that has it open blocks the rename */
-  }
-}
 
 async function ensureScan(force: boolean): Promise<void> {
   if (running) return running
@@ -38,7 +29,11 @@ async function ensureScan(force: boolean): Promise<void> {
       sessions = r.sessions
       lastScan = Date.now()
       lastStats = { files: r.scanned + r.reused, reused: r.reused, ms: r.ms }
-      writeSummary()
+      try {
+        writeSummary(sessions)
+      } catch {
+        /* keep the last file: on Windows a reader that has it open blocks the rename */
+      }
     })
     .finally(() => {
       running = null
@@ -49,12 +44,6 @@ async function ensureScan(force: boolean): Promise<void> {
 async function markers(orca: OrcaWorkerApi): Promise<Marker[]> {
   const v = await orca.storage.get(MARKERS)
   return Array.isArray(v) ? (v as Marker[]) : []
-}
-
-function runLogs(): Record<string, Run[]> {
-  const runs: Record<string, Run[]> = {}
-  for (const s of sessions) if (s.project && s.projectPath && !(s.project in runs)) runs[s.project] = readRuns(s.projectPath)
-  return runs
 }
 
 /** Each project's repo path, from the bots' runs. */
@@ -85,14 +74,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('metrics.get', async ({ days, refresh, filter }) => {
     const span = Math.min(14, Math.max(1, Math.round(days) || 7))
     await ensureScan(Boolean(refresh))
-    const runs = runLogs()
+    const runs = runLogs(sessions)
     return build({ sessions, runs, days: span, now: Date.now(), markers: await markers(orca), scan: lastStats, scanning: false, filter: cleanFilter(filter) })
   })
 
   orca.panels.handle('canvas.get', async ({ hours, project, refresh }) => {
     await ensureScan(Boolean(refresh))
     const h = Math.min(24 * 14, Math.max(1, Math.round(hours) || 24))
-    return buildCanvas(sessions, runLogs(), typeof project === 'string' ? project : '', h, Date.now())
+    return buildCanvas(sessions, runLogs(sessions), typeof project === 'string' ? project : '', h, Date.now())
   })
 
   orca.panels.handle('board.get', async ({ project, refresh }) => {
