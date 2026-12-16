@@ -399,11 +399,15 @@ function loadCache(): Cache {
   }
   return { v: CACHE_VERSION, files: {} }
 }
-function saveCache(c: Cache): void {
+/** Writes a file in the state folder through a temporary file, so a reader never sees half of it. */
+export function writeState(file: string, text: string): void {
   fs.mkdirSync(STATE_DIR, { recursive: true })
-  const tmp = CACHE_FILE + '.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(c))
-  fs.renameSync(tmp, CACHE_FILE)
+  const tmp = file + '.tmp'
+  fs.writeFileSync(tmp, text)
+  fs.renameSync(tmp, file)
+}
+function saveCache(c: Cache): void {
+  writeState(CACHE_FILE, JSON.stringify(c))
 }
 
 export type ScanResult = { sessions: Session[]; scanned: number; reused: number; ms: number }

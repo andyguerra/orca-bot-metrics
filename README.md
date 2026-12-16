@@ -147,6 +147,8 @@ The worker (`src/worker.ts`) only reads files on this machine and sends nothing 
   file moved to the Trash through Finder. Thumbnails are cached in `~/.orca/state/bot-metrics/thumbs/`.
 
 It keeps a cache in `~/.orca/state/bot-metrics/cache.json` so a refresh re-reads only changed files.
+After each scan it also writes `~/.orca/state/bot-metrics/summary.json`, the totals and the Optimize ideas of the
+last 7 days as data for scripts ([spec/bot-metrics-summary](spec/bot-metrics-summary/README.md)).
 The cache and the panel hold numbers and short keys only (a category, a tool name, a command word,
 a file's base name), never prompt or reply text.
 
@@ -163,6 +165,7 @@ a file's base name), never prompt or reply text.
 - `spec/bot-run-log/` is the run log standard: the spec, the JSON Schema, examples and a checker
 - `spec/bot-board/` describes `board.json`, the milestones and tasks file
 - `spec/bot-artifacts/` describes the artifact store
+- `spec/bot-metrics-summary/` describes `summary.json`, the Optimize advice for scripts
 - `panel/index.html` is the panel: one file, no network, dark and light themes following Orca
 
 ## Develop

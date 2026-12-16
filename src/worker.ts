@@ -1,24 +1,34 @@
 // The plugin's worker: scans the bots' transcripts on this machine and answers the panel.
 // It reads files (Claude Code and Codex transcripts, each project's factory run log, board and artifact store) and
-// writes its own cache in ~/.orca/state/bot-metrics. The one write outside that: when the owner deletes artifacts,
-// a delete line in the store's index and the files moved to the Trash. It sends nothing anywhere.
+// writes its own cache and summary.json in ~/.orca/state/bot-metrics. The one write outside that: when the owner
+// deletes artifacts, a delete line in the store's index and the files moved to the Trash. It sends nothing anywhere.
 import { execFile } from 'node:child_process'
 import * as path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { buildArtifacts, deleteArtifacts, fileOf, openable, previewOf, readArtifacts, storeDir, thumbOf } from './artifacts'
 import { buildBoard, readBoard } from './board'
 import { buildCanvas } from './canvas'
-import { dayOf, readRuns, scan, STATE_DIR, type Run, type Session } from './collect'
-import { build, sessionDetail, type Filter, type Marker, type Summary } from './summary'
+import { dayOf, readRuns, scan, STATE_DIR, writeState, type Run, type Session } from './collect'
+import { build, sessionDetail, summaryFile, type Filter, type Marker, type Summary } from './summary'
 
 const MARKERS = 'markers'
 const SCAN_DAYS = 30 // enough for a 14-day view plus the 14 days before it
 const FRESH_MS = 60_000
+const SUMMARY_FILE = path.join(STATE_DIR, 'summary.json')
 
 let sessions: Session[] = []
 let lastScan = 0
 let lastStats: Summary['scan'] = null
 let running: Promise<void> | null = null
+
+/** summary.json for scripts: always the 7-day view without a filter, whatever the panel shows. */
+function writeSummary(): void {
+  try {
+    writeState(SUMMARY_FILE, JSON.stringify(summaryFile(build({ sessions, runs: runLogs(), days: 7, now: Date.now(), markers: [], scan: lastStats, scanning: false }))))
+  } catch {
+    /* keep the last file: on Windows a reader that has it open blocks the rename */
+  }
+}
 
 async function ensureScan(force: boolean): Promise<void> {
   if (running) return running
@@ -28,6 +38,7 @@ async function ensureScan(force: boolean): Promise<void> {
       sessions = r.sessions
       lastScan = Date.now()
       lastStats = { files: r.scanned + r.reused, reused: r.reused, ms: r.ms }
+      writeSummary()
     })
     .finally(() => {
       running = null
